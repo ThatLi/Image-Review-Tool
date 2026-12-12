@@ -12,8 +12,10 @@ Requires Python 3.11+ (tested locally with 3.14). In PowerShell:
 cd "D:\Projects\image scanner"
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m streamlit run app.py
+.venv\Scripts\python run.py
 ```
+
+The launcher always passes `--browser.gatherUsageStats=false` and runs from the project folder, so usage statistics stay disabled even when started from another directory. The project configuration also disables usage statistics for direct Streamlit launches from this folder.
 
 Open http://127.0.0.1:8501. Enter your local photo folder and a separate results folder, then click **Scan / refresh**. For Drive, install Drive for desktop and make the target folder **Available offline** first. The first download can dominate scan time.
 
