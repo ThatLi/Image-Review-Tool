@@ -9,6 +9,16 @@ import streamlit as st
 from scanner import scan_folder, save_json, assess, models, export_kept
 
 st.set_page_config(page_title='Photo Scout',page_icon='ðŸ“·',layout='wide')
+# Streamlit fades stale containers during reruns; keep photo previews comparable.
+# These frontend attributes may need updating when upgrading Streamlit.
+st.html("""
+<style>
+[data-stale="true"]:has([data-testid="stImage"]),
+[data-testid="stImage"][data-stale="true"] {
+    opacity: 1 !important;
+}
+</style>
+""")
 st.title('Photo Scout')
 st.caption('Find similar shots. Spot possible defects. You make the final choice. Originals stay untouched.')
 
