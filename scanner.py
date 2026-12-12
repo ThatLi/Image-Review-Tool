@@ -9,7 +9,10 @@ import time
 
 import numpy as np
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 import requests
+
+register_heif_opener(thumbnails=False)
 
 API_BASE = 'https://soclaas-api.comp.nus.edu.sg/v1'
 PROMPT = '''Inspect this photograph for photo culling. Return ONLY a JSON object with
@@ -83,7 +86,7 @@ def scan_folder(source, output, threshold=6, progress=None):
         raise ValueError('Similarity distance must be between 0 and 16.')
     output.mkdir(parents=True, exist_ok=True)
     thumbs = output/'thumbnails'; thumbs.mkdir(exist_ok=True)
-    paths = sorted(p for p in source.rglob('*') if p.is_file() and p.suffix.lower() in {'.jpg','.jpeg','.png'})
+    paths = sorted(p for p in source.rglob('*') if p.is_file() and p.suffix.lower() in {'.jpg','.jpeg','.png','.heic','.heif'})
     previous = {}
     if (output/'manifest.json').exists():
         old = json.loads((output/'manifest.json').read_text(encoding='utf-8'))
@@ -156,3 +159,50 @@ def assess(photo, api_key, model):
     if text.startswith('```'):
         text = text.split('\n',1)[1].rsplit('```',1)[0]
     return validate_ai(json.loads(text))
+
+
+def export_kept(manifest, reviews, destination):
+    """Copy reviewed originals without replacing any existing destination files."""
+    import shutil
+    if not str(destination).strip():
+        raise ValueError('Enter a destination folder.')
+    source = Path(manifest['source']).resolve()
+    destination = Path(destination).expanduser().resolve()
+    if destination == source or source in destination.parents or destination in source.parents:
+        raise ValueError('Choose an export folder separate from the original photo folder (neither inside the other).')
+    result = dict(copied=[], skipped=[], errors=[])
+    selected = [p for p in manifest['photos']
+                if reviews.get(p['id'],{}).get('decision') == 'Keep'
+                and reviews[p['id']].get('sha256') == p['sha256']]
+    for photo in selected:
+        target = None
+        created = False
+        try:
+            original = Path(photo['path']).resolve()
+            relative = original.relative_to(source)
+            target = destination/relative
+            resolved = target.resolve()
+            if destination not in resolved.parents:
+                raise ValueError('Destination path escapes the export folder.')
+            with original.open('rb') as handle:
+                if hashlib.file_digest(handle,'sha256').hexdigest() != photo['sha256']:
+                    raise ValueError('Original has changed since review. Rescan and review it again.')
+                handle.seek(0)
+                target.parent.mkdir(parents=True,exist_ok=True)
+                try:
+                    copied = target.open('xb')
+                except FileExistsError:
+                    result['skipped'].append(str(target))
+                    continue
+                created = True
+                with copied:
+                    shutil.copyfileobj(handle,copied)
+                with target.open('rb') as check:
+                    if hashlib.file_digest(check,'sha256').hexdigest() != photo['sha256']:
+                        raise ValueError('Copy verification failed; incomplete copy removed.')
+            result['copied'].append(str(target))
+        except (OSError,ValueError) as exc:
+            if created:
+                target.unlink(missing_ok=True)
+            result['errors'].append(dict(path=photo['path'],error=str(exc)))
+    return result

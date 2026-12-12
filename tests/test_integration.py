@@ -36,6 +36,12 @@ class IntegrationTests(unittest.TestCase):
                 self.assertEqual(len(at.exception),0)
                 saved=json.loads((Path(td)/'results/reviews.json').read_text())
                 self.assertEqual(next(iter(saved.values()))['decision'],'Keep')
+                destination=Path(td)/'selected'
+                at.text_input(key='export_destination').set_value(str(destination)).run()
+                next(button for button in at.button if button.label=='Export Keep photos').click().run()
+                self.assertEqual(len(at.exception),0)
+                self.assertEqual((destination/'photo.png').read_bytes(),(source/'photo.png').read_bytes())
+
             finally: os.chdir(old)
 
 if __name__=='__main__': unittest.main()

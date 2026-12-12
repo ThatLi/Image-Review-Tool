@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import streamlit as st
-from scanner import scan_folder, save_json, assess, models
+from scanner import scan_folder, save_json, assess, models, export_kept
 
 st.set_page_config(page_title='Photo Scout',page_icon='ðŸ“·',layout='wide')
 st.title('Photo Scout')
@@ -19,7 +19,7 @@ with st.sidebar:
     distance = st.slider('Similarity distance',0,16,6,help='Higher values group more loosely. Groups may include chains of similar photos.')
     blur_limit = st.number_input('Possible blur below',min_value=0.0,value=100.0,help='Sharpness is a heuristic. Calibrate on your own photos; this is not a universal cutoff.')
     scan = st.button('Scan / refresh',type='primary',width='stretch')
-    st.caption('PNG, JPG and JPEG, including subfolders. Make your Drive folder available offline first.')
+    st.caption('PNG, JPG, JPEG, HEIC and HEIF, including subfolders. Make your Drive folder available offline first.')
 
 if scan:
     try:
@@ -142,3 +142,27 @@ for p in photos:
     writer.writerow([path,p['group'],p['sharpness'],p.get('ai',{}).get('eyes','not assessed'),p.get('ai',{}).get('blur','not assessed'),decision])
 st.download_button('Download review CSV',buffer.getvalue().encode('utf-8-sig'),'photo-review.csv','text/csv')
 st.caption('Reject is only a saved label. This application has no original-photo delete, move, or overwrite action.')
+
+
+st.divider()
+st.subheader('Export Keep photos')
+keep_count = sum(decision_for(p)=='Keep' for p in photos)
+st.caption(f'{keep_count} photo(s) marked Keep across all groups and filters. Copies retain their subfolders; existing files are skipped.')
+destination = st.text_input('Export destination folder',placeholder='D:/Photos/Selected',key='export_destination')
+st.caption('Choose a folder outside the original photo folder and results folder. A new folder will be created if needed.')
+if st.button('Export Keep photos',disabled=not destination.strip() or keep_count==0):
+    try:
+        target = Path(destination).expanduser().resolve()
+        if target == output or output in target.parents or target in output.parents:
+            raise ValueError('Choose an export folder separate from the results folder (neither inside the other).')
+        with st.spinner('Copying Keep photos...'):
+            exported = export_kept(manifest,reviews,destination)
+        st.success(f"Copied {len(exported['copied'])} photo(s); skipped {len(exported['skipped'])} existing file(s); {len(exported['errors'])} error(s). Originals were not changed.")
+        if exported['errors']:
+            st.warning('Some photos could not be copied. See the errors below.')
+            st.dataframe(exported['errors'],width='stretch')
+        if exported['skipped']:
+            with st.expander('Existing files skipped without overwriting'):
+                st.write(exported['skipped'])
+    except (OSError,ValueError) as exc:
+        st.error(f'Export failed: {exc}')
